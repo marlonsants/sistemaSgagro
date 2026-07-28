@@ -17,6 +17,7 @@ class Evento extends Model
 		'fim_submissao',
 		'inicio_inscricoes',
 		'fim_inscricoes',
+		'link_inscricao',
 		'inicio_avaliacoes',
 		'fim_avaliacoes',
 		'inicio_evento',

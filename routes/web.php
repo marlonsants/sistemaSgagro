@@ -98,6 +98,7 @@ Route::group(['middleware'=>'AcessoAdministrador','prefix'=>'administrador'],fun
 
 	// Aprovar o trabalho
 	Route::get('/trabalho/aprovar/{trabalho_id}', 'trabalhos\TrabalhosController@aprovarTrabalho');
+	Route::post('/trabalho/{trabalho_id}/reenviar-email-aprovacao', 'trabalhos\TrabalhosController@reenviarEmailAprovacao');
 
 	// Reprovar o trabalho
 	Route::get('/trabalho/reprovar/{trabalho_id}', 'trabalhos\TrabalhosController@reprovarTrabalho');

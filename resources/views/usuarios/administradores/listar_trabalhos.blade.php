@@ -14,6 +14,9 @@
 			@if(session()->has('msg'))
 				<p class="alert alert-success text-center"><b>{{session('msg')}}</b></p>
 			@endif
+			@if(session()->has('erro'))
+				<pre class="alert alert-danger" style="white-space: pre-wrap; word-break: break-word;">{{ session('erro') }}</pre>
+			@endif
 			<h4 class="text-center">Trabalhos cadastrados</h4><hr>
 			<table class="table table-bordered table-responsive table-condensed  table-bordered table-stripped" id="tabelaTrabalhos">
 							
@@ -44,6 +47,13 @@
 							<button  trabalho_id="{{$trabalho->id}}" acao="reprovar" class="btn btn-danger btn-sm avaliar" data-toggle="tooltip" data-placement="left" title="Reprovar o trabalho"><span class="glyphicon glyphicon-remove"></span></button>
 
 							<button   trabalho_id="{{$trabalho->id}}" acao="aprovar" class="btn btn-success btn-sm avaliar" data-toggle="tooltip" data-placement="left" title="Aprovar o trabalho"><span class="glyphicon glyphicon-ok"></span></button>
+
+							@if($trabalho->possuiFalhaEmail)
+								<form action="{{ url('/administrador/trabalho/'.$trabalho->id.'/reenviar-email-aprovacao') }}" method="POST" style="display: inline;">
+									{{ csrf_field() }}
+									<button type="submit" class="btn btn-warning btn-sm" data-toggle="tooltip" data-placement="left" title="Reenviar e-mail aos autores pendentes"><span class="glyphicon glyphicon-envelope"></span></button>
+								</form>
+							@endif
 
 							<button id="AutoresDoTrabalho" trabalho_id = '{{$trabalho->id}}' class="btn btn-info btn-sm" data-toggle="tooltip" data-placement="left" title="Visualizar Autores"><span class="glyphicon glyphicon-user"></span></button>
 
@@ -171,4 +181,4 @@
 
 </script>
 <br>
-@stop 
+@stop

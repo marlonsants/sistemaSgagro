@@ -21,6 +21,9 @@ use App\Model\Pre_avaliacao;
 use App\Model\User;
 use App\Model\Area;
 use App\Model\Categoria;
+use App\Model\TrabalhoAprovacaoEmail;
+use App\Mail\TrabalhoAprovadoMail;
+use Illuminate\Support\Facades\Mail;
 
 function in_array_field($needle, $needle_field, $haystack, $strict = false) { 
 	    if ($strict) { 
@@ -64,6 +67,7 @@ class TrabalhosController extends Controller
         		$notaFinal = $notaFinal[0]->notaFinal/$qttdAvaliacoes;
         		$trabalho->notaFinal = $notaFinal;
 			}
+			$trabalho->possuiFalhaEmail = TrabalhoAprovacaoEmail::possuiFalha($trabalho->id);
         }
 		
 		return view('/usuarios/administradores/listar_trabalhos',compact('trabalhos','dataAtual','data_ini_ava'));
@@ -85,7 +89,7 @@ class TrabalhosController extends Controller
 			foreach ($trabalhos as $trabalho) {
 				foreach ($parecer as $p) {
 					if($trabalho->id == $p->trabalho_id){
-						// se o trabalho possuir observação insere a observação no objeto trabalho
+						// se o trabalho possuir observaÃ§Ã£o insere a observaÃ§Ã£o no objeto trabalho
 						$trabalho->observacao = $p->observacao;
 					}
 				}
@@ -128,7 +132,7 @@ class TrabalhosController extends Controller
 		}
 
 	}
-	// fim da função visualizarTrabalho
+	// fim da funÃ§Ã£o visualizarTrabalho
 
 	public function buscaAutoresDoTrabalho($trabalho_id){
 		$autores = Trabalho::buscaAutoresDoTrabalho($trabalho_id);
@@ -158,7 +162,7 @@ class TrabalhosController extends Controller
 	public function delete(Request $request){
 		$trabalho_id = $request->id_trabalho;
 		$upload = Upload::buscaUpload($trabalho_id);
-		// se tiver upload faça
+		// se tiver upload faÃ§a
 
 		if(!empty($upload[0])){
 			$arquivo_id = $upload[0]['arquivo_id'];
@@ -186,16 +190,124 @@ class TrabalhosController extends Controller
 
 
 	public function aprovarTrabalho($trabalho_id){
-		// atribui 1 para aprovar o trabalho
-		
-		if(Trabalho::alterarStatus($trabalho_id,1)){
-			session()->flash('msg','Trabalho aprovado com sucesso !');
-			return redirect()->back();
-		}else{
-			session()->flash('msg','Ocorreu um erro ao aprovar o trabalho, entre em contato com os desenvolvedores do sistema');
+		$trabalho = $this->buscarTrabalhoDoEvento($trabalho_id);
+		$evento = Evento::find(session('evento_id'));
+
+		if(!$trabalho || !$evento){
+			session()->flash('erro', $this->mensagem('Trabalho ou evento n&atilde;o encontrado.'));
 			return redirect()->back();
 		}
 
+		if($trabalho->status_id == 1){
+			session()->flash('msg', $this->mensagem('Este trabalho j&aacute; est&aacute; aprovado.'));
+			return redirect()->back();
+		}
+
+		if(!$this->inscricaoConfigurada($evento)){
+			session()->flash('erro', $this->mensagem('Configure o link e o prazo final de inscri&ccedil;&atilde;o do evento antes de aprovar o trabalho.'));
+			return redirect()->back();
+		}
+
+		if(!Trabalho::alterarStatus($trabalho_id, 1)){
+			session()->flash('erro', 'Ocorreu um erro ao aprovar o trabalho.');
+			return redirect()->back();
+		}
+
+		$resultado = $this->enviarEmailsDeAprovacao($trabalho, $evento, false);
+		session()->flash('msg', 'Trabalho aprovado. '.$resultado['enviados'].' e-mail(s) enviado(s).');
+		if($resultado['falhas'] > 0){
+			session()->flash('erro', $resultado['falhas'].$this->mensagem(' e-mail(s) n&atilde;o puderam ser enviados. Use o bot&atilde;o de reenvio.')."\n\n".implode("\n\n", $resultado['erros']));
+		}
+
+		return redirect()->back();
+
+	}
+
+	public function reenviarEmailAprovacao($trabalho_id){
+		$trabalho = $this->buscarTrabalhoDoEvento($trabalho_id);
+		$evento = Evento::find(session('evento_id'));
+
+		if(!$trabalho || $trabalho->status_id != 1 || !$evento){
+			session()->flash('erro', $this->mensagem('N&atilde;o foi poss&iacute;vel reenviar o e-mail deste trabalho.'));
+			return redirect()->back();
+		}
+
+		if(!$this->inscricaoConfigurada($evento)){
+			session()->flash('erro', $this->mensagem('Configure o link e o prazo final de inscri&ccedil;&atilde;o do evento antes de reenviar o e-mail.'));
+			return redirect()->back();
+		}
+
+		$resultado = $this->enviarEmailsDeAprovacao($trabalho, $evento, true);
+		session()->flash('msg', $resultado['enviados'].' e-mail(s) reenviado(s) com sucesso.');
+		if($resultado['falhas'] > 0){
+			session()->flash('erro', $resultado['falhas'].' e-mail(s) ainda apresentam falha no envio.'."\n\n".implode("\n\n", $resultado['erros']));
+		}
+
+		return redirect()->back();
+	}
+
+	private function buscarTrabalhoDoEvento($trabalhoId){
+		return Trabalho::where('id', $trabalhoId)
+			->where('evento_id', session('evento_id'))
+			->first();
+	}
+
+	private function inscricaoConfigurada($evento){
+		return !empty($evento->fim_inscricoes) && filter_var($evento->link_inscricao, FILTER_VALIDATE_URL);
+	}
+
+	private function mensagem($texto){
+		return html_entity_decode($texto, ENT_QUOTES, 'UTF-8');
+	}
+
+	private function enviarEmailsDeAprovacao($trabalho, $evento, $somenteFalhos){
+		$enviados = 0;
+		$falhas = 0;
+		$erros = array();
+		$autores = Trabalho::buscaAutoresParaNotificacao($trabalho->id);
+
+		foreach($autores as $autor){
+			$registro = TrabalhoAprovacaoEmail::firstOrNew(array(
+				'trabalho_id' => $trabalho->id,
+				'pessoa_id' => $autor->id
+			));
+
+			if($somenteFalhos && (!$registro->exists || $registro->status != 'falhou')){
+				continue;
+			}
+
+			$registro->email = $autor->email;
+			$registro->tentativas = (int) $registro->tentativas + 1;
+
+			if(!filter_var($autor->email, FILTER_VALIDATE_EMAIL)){
+				$registro->status = 'falhou';
+				$registro->erro = 'Invalid author email: '.$autor->email;
+				$registro->save();
+				$falhas++;
+				$erros[] = $registro->erro;
+				continue;
+			}
+
+			try{
+				Mail::to($autor->email)->send(new TrabalhoAprovadoMail($autor, $trabalho, $evento));
+				$registro->status = 'enviado';
+				$registro->erro = null;
+				$registro->enviado_em = date('Y-m-d H:i:s');
+				$registro->save();
+				$enviados++;
+			}catch(\Exception $e){
+				$registro->status = 'falhou';
+				$registro->erro = 'Email delivery failed for '.$autor->email."\n"
+					.'Exception: '.get_class($e)."\n"
+					.'Message: '.$e->getMessage()."\n"
+					.'Trace:'."\n".$e->getTraceAsString();
+				$registro->save();
+				$falhas++;
+				$erros[] = $registro->erro;
+			}
+		}
+
+		return array('enviados' => $enviados, 'falhas' => $falhas, 'erros' => $erros);
 	}
 
 	public function reprovarTrabalho($trabalho_id){
@@ -247,7 +359,7 @@ class TrabalhosController extends Controller
 		{
 			foreach ($autoresDoRequest['autores'] as $indice => $autorRequest) {
 				
-				// se o autor ainda não está cadastro faz o insert se já estiver cadastrado faz o update
+				// se o autor ainda nÃ£o estÃ¡ cadastro faz o insert se jÃ¡ estiver cadastrado faz o update
 				if (isset($autorRequest['id'])  ){
 					if (!in_array_field($autorRequest['id'], 'id', $autores) ){
 						$autoresArray = array('trabalho_id' => $trabalho_id , 'pessoa_id' => $autorRequest['id'], 'ordemDeAutoria' => $autorRequest['ordem'],'evento_id' => $evento_id);
@@ -262,21 +374,21 @@ class TrabalhosController extends Controller
 
 			foreach ($autoresDoRequest['autores'] as $indice => $autor) {
 								
-				// se o id do autor não esta nos dados de requisição ele deve ser excluido
+				// se o id do autor nÃ£o esta nos dados de requisiÃ§Ã£o ele deve ser excluido
 				if ( !isset($autor['id'])  ){
-					// echo "o autor {$autor['autor_id']} não está no request do form, por isso será excluído <br>";
+					// echo "o autor {$autor['autor_id']} nÃ£o estÃ¡ no request do form, por isso serÃ¡ excluÃ­do <br>";
 					$autor = Autores::find($autor['autor_id']);
 					$autor->delete();
 				}
 			}
 
-			session()->flash('msg', 'Informações alteradas com sucesso');
+			session()->flash('msg', 'InformaÃ§Ãµes alteradas com sucesso');
 			return redirect('autor/trabalhos/editar/'.$trabalho_id);
 
 		}
 		catch(Exception $e)
 		{
-			session()->flash('erro', 'Erro ao alterar as informações do trabalho '.$e->getMessage());
+			session()->flash('erro', 'Erro ao alterar as informaÃ§Ãµes do trabalho '.$e->getMessage());
 			return redirect('autor/trabalhos/editar/'.$trabalho_id);
 		}
 					

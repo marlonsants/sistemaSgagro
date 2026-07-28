@@ -80,6 +80,7 @@ class EventosController extends Controller
 	}
 
 	public function editarEvento(Request $request, $id){
+		$this->validarInscricao($request);
 		$dados = $request->all();
 		$evento = Evento::find($id);
 		$update = $evento->update($dados);
@@ -122,6 +123,7 @@ class EventosController extends Controller
 
 	//cria um novo evento 
 	public function novoEvento(Request $request){
+		$this->validarInscricao($request);
 		$evento = $request->except('cadastrar', '_token');
 		$insert = Evento::create($evento);
 		$eventoAcessoArray = array('pessoa_id' => session('id') , 'evento_id' => $insert->id, 'acesso_id' => 4);
@@ -147,6 +149,13 @@ class EventosController extends Controller
 		}else{
 			echo"ERRO AO SALVAR";
 		}
+	}
+
+	private function validarInscricao(Request $request){
+		$this->validate($request, array(
+			'link_inscricao' => 'required|url',
+			'fim_inscricoes' => 'required|date'
+		));
 	}
 
 	public function listarEventos(){

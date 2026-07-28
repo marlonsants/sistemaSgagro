@@ -30,7 +30,7 @@ $maxTrabalhoAvaliador = Evento::maxTrabalhoAvaliador();
 </div>
 <div class="col-md-3 col-xs-12">
 <table class="table table-bordered table-hover table-bordered table-stripped" id="Trabalhos_atribuidos">	
-	<thead><th>Nome</th><th>Trabalhos Atribuidos</th></thead>
+	<thead><th>Nome</th><th>Área de Atuação</th><th>Trabalhos Atribuidos</th></thead>
 	<tbody id="tBodyAtribuicoesDosAvalidores">
 		
 	</tbody>
@@ -316,6 +316,7 @@ CarregarAtribuicoesDoAvaliador();
 					
 					linhaTabela += '<tr>'+
 										'<td id="tdAvaliadorNome"'+avaliador.id+'>'+avaliador.nome+'</td>'+
+										'<td>'+ (avaliador.area_descricao || '') +'</td>'+
 										'<td id="tdQuantidadeTrabalhoAvaliador'+avaliador.id+'">'+avaliador.numeroDeAtribuicoes+'</td>'+
 									'</tr>';
 
@@ -560,4 +561,4 @@ function DataTablesDestroy(json){
 
 </script>
 
-@stop 	
+@stop

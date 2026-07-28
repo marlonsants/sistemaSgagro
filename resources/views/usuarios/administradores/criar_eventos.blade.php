@@ -147,6 +147,11 @@
 				</div>
 			</div>
 
+			<div class="col-md-12 margin-top-20">
+				<label for="">Link para inscrição</label>
+				<input type="url" value="{{$evento->link_inscricao or old('link_inscricao')}}" name="link_inscricao" placeholder="https://exemplo.com/inscricao" class="form-control" required>
+			</div>
+
 			<div class="col-md-6 col-md-offset-3 margin-top-20">
 				<input type="submit" name="cadastrar" class="btn btn-info form-control" value="Cadastrar">	
 			</div>
@@ -162,4 +167,4 @@
   
   
 </script>
-@stop 
+@stop

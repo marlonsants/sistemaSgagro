@@ -130,6 +130,18 @@ class Trabalho extends Model
 
   }
 
+  public static function buscaAutoresParaNotificacao($trabalho_id){
+      return DB::table('autores')
+        ->join('pessoas', 'autores.pessoa_id', '=', 'pessoas.id')
+        ->join('trabalhos', 'trabalhos.id', '=', 'autores.trabalho_id')
+        ->select('pessoas.id', 'pessoas.nome', 'pessoas.email')
+        ->where('autores.trabalho_id', $trabalho_id)
+        ->where('autores.evento_id', session('evento_id'))
+        ->where('trabalhos.evento_id', session('evento_id'))
+        ->orderBy('autores.ordemDeAutoria')
+        ->get();
+  }
+
   public static function deleteTrabalho($trabalho_id){
       Trabalho::where('id',$trabalho_id)
       ->where('evento_id',session('evento_id'))
