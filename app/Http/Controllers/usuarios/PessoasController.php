@@ -3,11 +3,14 @@
 namespace App\Http\Controllers\usuarios;
 
 use App\Mail\registerMail;
+use App\Mail\PasswordResetMail;
 use Illuminate\Http\Request;
 use App\Http\Controllers\Controller;
 // use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Response;
 use Illuminate\Support\Facades\DB;
+use Carbon\Carbon;
 use App\Model\Pessoa;
 use App\Model\Eventos_acesso_id;
 use App\Model\Adm_evento;
@@ -40,6 +43,86 @@ class PessoasController extends Controller
     {
         $perguntas = $this->pessoa->getPerguntaEmail($request->email);
         return $perguntas;
+    }
+
+    public function solicitarRecuperacaoSenha(Request $request)
+    {
+        $email = trim($request->input('email'));
+        $mensagem = 'Se o e-mail estiver cadastrado, enviaremos um link para redefinição de senha.';
+
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            return redirect('/nova_senha')->with('password_reset_message', $mensagem);
+        }
+
+        $pessoa = $this->pessoa->where('email', $email)->first();
+
+        if ($pessoa) {
+            $token = bin2hex(random_bytes(32));
+
+            DB::table('password_resets_pessoas')->where('email', $email)->delete();
+            DB::table('password_resets_pessoas')->insert([
+                'email' => $email,
+                'token' => hash('sha256', $token),
+                'created_at' => Carbon::now(),
+            ]);
+
+            Mail::to($pessoa->email)->send(new PasswordResetMail(
+                $pessoa,
+                route('senha.reset', ['token' => $token])
+            ));
+        }
+
+        return redirect('/nova_senha')->with('password_reset_message', $mensagem);
+    }
+
+    public function formularioNovaSenha($token)
+    {
+        $reset = $this->tokenValido($token);
+
+        if (!$reset) {
+            return redirect('/nova_senha')->with('password_reset_error', 'Este link é inválido ou expirou. Solicite uma nova recuperação.');
+        }
+
+        return view('/site/redefinir_senha', compact('token'));
+    }
+
+    public function redefinirSenha(Request $request)
+    {
+        $token = $request->input('token');
+        $senha = (string) $request->input('senha');
+
+        if (strlen($senha) < 6 || $senha !== $request->input('confirmar_senha')) {
+            return redirect()->back()->withInput()->with('password_reset_error', 'Informe senhas iguais com no mínimo 6 caracteres.');
+        }
+
+        $reset = $this->tokenValido($token);
+
+        if (!$reset) {
+            return redirect('/nova_senha')->with('password_reset_error', 'Este link é inválido ou expirou. Solicite uma nova recuperação.');
+        }
+
+        $atualizado = DB::table('pessoas')
+            ->where('email', $reset->email)
+            ->update(['senha' => md5($senha)]);
+
+        DB::table('password_resets_pessoas')
+            ->where('id', $reset->id)
+            ->update(['used_at' => Carbon::now()]);
+
+        return redirect('/login/' . ($atualizado ? '1' : '0'));
+    }
+
+    private function tokenValido($token)
+    {
+        if (!$token) {
+            return null;
+        }
+
+        return DB::table('password_resets_pessoas')
+            ->where('token', hash('sha256', $token))
+            ->whereNull('used_at')
+            ->where('created_at', '>=', Carbon::now()->subMinutes(60))
+            ->first();
     }
 
     public function alteraSenha(Request $request)

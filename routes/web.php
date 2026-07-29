@@ -23,6 +23,9 @@ Route::resource('/cadastrar/novo','usuarios\PessoasController@cadastrar');//Cont
 Route::put('/editar/pessoa/{id}','usuarios\PessoasController@editarPessoa');//Controller Editar
 Route::post('/getPerguntaEmail', 'usuarios\PessoasController@getPerguntaEmail');
 Route::get('/nova_senha', 'usuarios\PessoasController@novaSenha');
+Route::post('/solicitar-recuperacao-senha', 'usuarios\PessoasController@solicitarRecuperacaoSenha')->name('senha.solicitar');
+Route::get('/nova_senha/{token}', 'usuarios\PessoasController@formularioNovaSenha')->name('senha.reset');
+Route::post('/redefinir-senha', 'usuarios\PessoasController@redefinirSenha')->name('senha.redefinir');
 Route::get('/verifica/numero_doc/{numero_doc}', 'usuarios\PessoasController@verificaDocumentoCadastrado'); //Verificar se o documento Já foi cadastrado
 Route::get('/verifica/email/{email}', 'usuarios\PessoasController@verificaEmailCadastrado'); //Verificar Email Já foi cadastrado
 Route::post('/alterasenha', 'usuarios\PessoasController@alteraSenha');

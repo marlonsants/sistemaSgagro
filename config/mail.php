@@ -56,8 +56,8 @@ return [
     */
 
     'from' => [
-        'address' => 'hello@example.com',
-        'name' => 'Example',
+        'address' => env('MAIL_FROM_ADDRESS', 'noreply@sgagro.org'),
+        'name' => env('MAIL_FROM_NAME', 'SGAgro'),
     ],
 
     /*
