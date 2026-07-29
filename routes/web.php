@@ -155,6 +155,7 @@ Route::group(['middleware'=>'AcessoAdministrador','prefix'=>'administrador'],fun
 	// solicitação de correção de traballho 
 	Route::get('/trabalhos/correcao/{trabalho_id}','usuarios\administrador\Pre_avaliacaoController@solcitarCorrecao');
 	Route::get('avalidores/atribuicoes','usuarios\administrador\AvaliadoresController@atribuicoesDosAvalidores');
+	Route::post('/avaliadores/atribuir/enviar-notificacao','trabalhos\AtribuicoesController@enviarNotificacaoAvaliador');
 	
 
 });

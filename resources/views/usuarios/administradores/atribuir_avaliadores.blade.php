@@ -30,7 +30,14 @@ $maxTrabalhoAvaliador = Evento::maxTrabalhoAvaliador();
 </div>
 <div class="col-md-3 col-xs-12">
 <table class="table table-bordered table-hover table-bordered table-stripped" id="Trabalhos_atribuidos">	
-	<thead><th>Nome</th><th>Área de Atuação</th><th>Trabalhos Atribuidos</th></thead>
+	<thead>
+		<tr>
+			<th>Nome</th>
+			<th>Área de Atuação</th>
+			<th>Trabalhos Atribuidos</th>
+			<th width="55">Ações</th>
+		</tr>
+	</thead>
 	<tbody id="tBodyAtribuicoesDosAvalidores">
 		
 	</tbody>
@@ -318,6 +325,8 @@ CarregarAtribuicoesDoAvaliador();
 										'<td id="tdAvaliadorNome"'+avaliador.id+'>'+avaliador.nome+'</td>'+
 										'<td>'+ (avaliador.area_descricao || '') +'</td>'+
 										'<td id="tdQuantidadeTrabalhoAvaliador'+avaliador.id+'">'+avaliador.numeroDeAtribuicoes+'</td>'+
+										'<td><button type="button" class="btn btn-warning btn-sm btn-notificar-avaliador" pessoa_id="'+avaliador.pessoa_id+'" title="Enviar trabalhos atribuídos por e-mail">'+
+										'<span class="glyphicon glyphicon-envelope"></span></button></td>'+
 									'</tr>';
 
 					
@@ -333,6 +342,33 @@ CarregarAtribuicoesDoAvaliador();
 
 		});
 	}
+
+	$(document).on('click', '.btn-notificar-avaliador', function(){
+		var botao = $(this);
+		var pessoaId = botao.attr('pessoa_id');
+		var textoOriginal = botao.html();
+
+		botao.prop('disabled', true).html('<span class="glyphicon glyphicon-refresh"></span>');
+		$.ajax({
+			type: 'POST',
+			url: '/administrador/avaliadores/atribuir/enviar-notificacao',
+			data: {
+				pessoa_id: pessoaId,
+				_token: $("input[name*='_token']").first().val()
+			},
+			dataType: 'json',
+			success: function(resposta){
+				alert(resposta.message);
+			},
+			error: function(xhr){
+				var resposta = xhr.responseJSON || {};
+				alert(resposta.message || 'Não foi possível enviar a notificação.');
+			},
+			complete: function(){
+				botao.prop('disabled', false).html(textoOriginal);
+			}
+		});
+	});
 
 	function CarregarSelectDosAvaliadores(trabalho_id){
 		$.ajax({
