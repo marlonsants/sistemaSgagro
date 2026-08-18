@@ -13,6 +13,8 @@ use App\Model\Adm_evento;
 use App\Model\Pessoa;
 use DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Mail;
+use App\Mail\ProgramacaoEventoMail;
 
 
 class EventosController extends Controller
@@ -149,6 +151,124 @@ class EventosController extends Controller
 		}else{
 			echo"ERRO AO SALVAR";
 		}
+	}
+
+	public function uploadArquivoProgramacao(Request $request, $id){
+		$evento = $this->eventoDaSessao($id);
+		if(!$evento){
+			return response()->json(array('erro' => 'Evento nao encontrado.'), 404);
+		}
+
+		$this->validate($request, array(
+			'arquivo_programacao' => 'required|file|mimes:pdf|max:10240'
+		));
+
+		$arquivo = $request->file('arquivo_programacao');
+		$diretorio = public_path('files/programacoes_eventos');
+		if(!File::exists($diretorio)){
+			File::makeDirectory($diretorio, 0755, true);
+		}
+
+		$nomeArquivo = uniqid('programacao_'.$evento->id.'_').'.pdf';
+		$arquivo->move($diretorio, $nomeArquivo);
+		$caminho = 'files/programacoes_eventos/'.$nomeArquivo;
+		$caminhoAntigo = $evento->arquivo_programacao;
+		$evento->arquivo_programacao = $caminho;
+		$evento->save();
+
+		if($caminhoAntigo && $caminhoAntigo != $caminho){
+			$arquivoAntigo = public_path($caminhoAntigo);
+			if(File::exists($arquivoAntigo)){
+				File::delete($arquivoAntigo);
+			}
+		}
+
+		return response()->json(array(
+			'msg' => 'Arquivo da programacao salvo com sucesso.',
+			'url' => asset($caminho)
+		));
+	}
+
+	public function enviarProgramacaoEmailTeste(Request $request, $id){
+		$this->validate($request, array('email_teste' => 'required|email'));
+		$evento = $this->eventoDaSessao($id);
+		if(!$evento){
+			return response()->json(array('erro' => 'Evento nao encontrado.'), 404);
+		}
+
+		try{
+			$this->enviarProgramacao($request->email_teste, null, $evento);
+			return response()->json(array('msg' => 'E-mail de teste enviado com sucesso.'));
+		}catch(\Exception $e){
+			return response()->json(array('erro' => 'Nao foi possivel enviar o e-mail de teste: '.$e->getMessage()), 422);
+		}
+	}
+
+	public function enviarProgramacaoEmailAutores($id){
+		$evento = $this->eventoDaSessao($id);
+		if(!$evento){
+			return response()->json(array('erro' => 'Evento nao encontrado.'), 404);
+		}
+
+		if(!$this->arquivoProgramacaoExiste($evento)){
+			return response()->json(array('erro' => 'Envie o arquivo da programacao antes de disparar os e-mails.'), 422);
+		}
+
+		$autores = DB::table('autores')
+			->join('pessoas', 'pessoas.id', '=', 'autores.pessoa_id')
+			->join('trabalhos', 'trabalhos.id', '=', 'autores.trabalho_id')
+			->select(DB::raw('MIN(pessoas.nome) as nome'), 'pessoas.email')
+			->where('autores.evento_id', $evento->id)
+			->where('trabalhos.evento_id', $evento->id)
+			->where('trabalhos.status_id', 1)
+			->whereNotNull('pessoas.email')
+			->groupBy('pessoas.email')
+			->get();
+
+		$enviados = 0;
+		$falhas = 0;
+		foreach($autores as $autor){
+			if(!filter_var($autor->email, FILTER_VALIDATE_EMAIL)){
+				$falhas++;
+				continue;
+			}
+
+			try{
+				$this->enviarProgramacao($autor->email, $autor, $evento);
+				$enviados++;
+			}catch(\Exception $e){
+				$falhas++;
+			}
+		}
+
+		return response()->json(array(
+			'msg' => $enviados.' e-mail(s) enviado(s) com sucesso.',
+			'falhas' => $falhas
+		));
+	}
+
+	private function eventoDaSessao($id){
+		if((int) session('evento_id') !== (int) $id){
+			return null;
+		}
+
+		return Evento::find($id);
+	}
+
+	private function arquivoProgramacaoExiste($evento){
+		return !empty($evento->arquivo_programacao) && File::exists(public_path($evento->arquivo_programacao));
+	}
+
+	private function enviarProgramacao($email, $autor, $evento){
+		if(!$this->arquivoProgramacaoExiste($evento)){
+			throw new \Exception('Arquivo da programacao nao encontrado.');
+		}
+
+		Mail::to($email)->send(new ProgramacaoEventoMail(
+			$autor,
+			$evento,
+			public_path($evento->arquivo_programacao)
+		));
 	}
 
 	private function validarInscricao(Request $request){

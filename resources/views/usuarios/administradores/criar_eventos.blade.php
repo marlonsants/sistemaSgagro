@@ -65,11 +65,35 @@
 						
 					</div>
 
-					<div class="col-md-8">	
+					@if(isset($evento))
+					<div class="col-md-4">
+						<label>Arquivo com a programação do evento</label>
+						<input class="form-control" type="file" id="arquivoProgramacao" accept="application/pdf">
+						<p id="arquivoProgramacaoAtual" class="help-block">
+							@if($evento->arquivo_programacao)
+								<a href="{{ asset($evento->arquivo_programacao) }}" target="_blank">Visualizar arquivo atual</a>
+							@endif
+						</p>
+					</div>
+
+					<div class="col-md-4">
+						<label>E-mail para teste</label>
+						<input type="email" id="emailTesteProgramacao" class="form-control" placeholder="email@exemplo.com">
+						<div class="margin-top-20">
+							<button type="button" id="enviarEmailTesteProgramacao" class="btn btn-info">Enviar e-mail para teste</button>
+							<button type="button" id="enviarEmailAutoresProgramacao" class="btn btn-primary">Enviar e-mail para os autores</button>
+						</div>
+						<p id="mensagemProgramacao" class="help-block"></p>
+					</div>
+					@endif
+
+				</div>
+
+				<div class="row">
+					<div class="col-md-12">
 						<label>Tema</label>		
 						<textarea style="min-height:150px; height: auto;" name="tema" placeholder="Tema do Evento" class="form-control" rows="5">{{$evento->tema or old('tema')}}</textarea>
 					</div>
-
 				</div>
 
 			</div>
@@ -164,6 +188,79 @@
   $('#formEvento').submit(function(){
   	window.location.reload(true);
   });
+
+	@if(isset($evento))
+	(function(){
+		var urlBaseProgramacao = '{{ url('administrador/editar/evento', $evento->id) }}/programacao';
+		var tokenProgramacao = $("input[name='_token']").first().val();
+
+		function mensagemProgramacao(mensagem, erro){
+			$('#mensagemProgramacao')
+				.removeClass('text-success text-danger')
+				.addClass(erro ? 'text-danger' : 'text-success')
+				.text(mensagem);
+		}
+
+		function erroProgramacao(xhr){
+			var resposta = xhr.responseJSON || {};
+			var mensagem = resposta.erro || 'Ocorreu um erro ao processar a solicitação.';
+			if(resposta.arquivo_programacao){
+				mensagem = resposta.arquivo_programacao[0];
+			}
+			if(resposta.email_teste){
+				mensagem = resposta.email_teste[0];
+			}
+			mensagemProgramacao(mensagem, true);
+		}
+
+		$('#arquivoProgramacao').on('change', function(){
+			if(!this.files.length){
+				return;
+			}
+
+			var dados = new FormData();
+			dados.append('_token', tokenProgramacao);
+			dados.append('arquivo_programacao', this.files[0]);
+			mensagemProgramacao('Enviando arquivo...', false);
+			$.ajax({
+				url: urlBaseProgramacao,
+				type: 'POST',
+				data: dados,
+				processData: false,
+				contentType: false,
+				success: function(resposta){
+					mensagemProgramacao(resposta.msg, false);
+					$('#arquivoProgramacaoAtual').html('<a href="' + resposta.url + '" target="_blank">Visualizar arquivo atual</a>');
+				},
+				error: erroProgramacao
+			});
+		});
+
+		$('#enviarEmailTesteProgramacao').on('click', function(){
+			$.ajax({
+				url: urlBaseProgramacao + '/email-teste',
+				type: 'POST',
+				data: {_token: tokenProgramacao, email_teste: $('#emailTesteProgramacao').val()},
+				success: function(resposta){ mensagemProgramacao(resposta.msg, false); },
+				error: erroProgramacao
+			});
+		});
+
+		$('#enviarEmailAutoresProgramacao').on('click', function(){
+			$.ajax({
+				url: urlBaseProgramacao + '/email-autores',
+				type: 'POST',
+				data: {_token: tokenProgramacao},
+				success: function(resposta){
+					var mensagem = resposta.msg;
+					if(resposta.falhas){ mensagem += ' ' + resposta.falhas + ' falha(s).'; }
+					mensagemProgramacao(mensagem, resposta.falhas > 0);
+				},
+				error: erroProgramacao
+			});
+		});
+	})();
+	@endif
   
   
 </script>

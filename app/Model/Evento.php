@@ -28,6 +28,7 @@ class Evento extends Model
 		'max_nota_trabalhos',
 		'num_trab_avaliador',
 		'logo_id',
+		'arquivo_programacao',
 		'visible'
 	];
 
