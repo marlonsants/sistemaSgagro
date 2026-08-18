@@ -16,6 +16,7 @@ $maxTrabalhoAvaliador = Evento::maxTrabalhoAvaliador();
 	
 	<table class="table table-bordered table-hover table-bordered table-stripped" id="trab_atrib_aval">
 		<thead>
+			<th>Nº</th>
 			<th>Título</th>
 			<th>Área</th>
 			<th>Categoria</th>
@@ -408,6 +409,7 @@ CarregarAtribuicoesDoAvaliador();
 					
 					
 				linha +=	'<tr>'+
+							'<td></td>'+
 							'<td>'+trabalho.titulo+'</td>'+
 							'<td>'+trabalho.area+'</td>'+
 							'<td>'+trabalho.categoria+'</td>'+
@@ -521,6 +523,12 @@ function carregaDataTableTrabalhos(){
 		"scrollY":        "350px",
         "scrollCollapse": true,
         "paging":         false,
+		"drawCallback": function(){
+			var numero = 1;
+			this.api().rows({ search: 'applied', order: 'applied' }).every(function(){
+				$(this.node()).find('td:first').text(numero++);
+			});
+		},
         
 		language: {
 			"decimal":        "",
