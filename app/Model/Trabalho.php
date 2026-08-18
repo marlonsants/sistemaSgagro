@@ -226,6 +226,7 @@ class Trabalho extends Model
                                   INNER JOIN avaliadores av ON p.id = av.pessoa_id
                                   where  p.id not in( ( select pessoa_id from autores where trabalho_id = {$trabalho_id} ) )
                                   and av.evento_id = {$evento_id} 
+                                  and av.status = 1
                                   order by p.nome
                                   ")
                         );  
