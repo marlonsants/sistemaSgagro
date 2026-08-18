@@ -89,6 +89,7 @@ Route::group(['middleware'=>'AcessoAdministrador','prefix'=>'administrador'],fun
 	Route::resource('/eventos/novo/cadastrar', 'eventos\EventosController@novoEvento');
 	Route::put('/editar/evento/{id}', 'eventos\EventosController@editarEvento');
 	Route::post('/editar/evento/{id}/programacao', 'eventos\EventosController@uploadArquivoProgramacao');
+	Route::get('/editar/evento/{id}/programacao/arquivo', 'eventos\EventosController@visualizarArquivoProgramacao');
 	Route::post('/editar/evento/{id}/programacao/email-teste', 'eventos\EventosController@enviarProgramacaoEmailTeste');
 	Route::post('/editar/evento/{id}/programacao/email-autores', 'eventos\EventosController@enviarProgramacaoEmailAutores');
 	Route::get('/editarEvento', 'eventos\EventosController@editar');

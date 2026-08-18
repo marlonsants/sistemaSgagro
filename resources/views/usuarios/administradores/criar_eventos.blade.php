@@ -65,23 +65,26 @@
 						
 					</div>
 
-					@if(isset($evento))
-					<div class="col-md-4">
+				</div>
+
+				@if(isset($evento))
+				<div class="row margin-top-20">
+					<div class="col-md-6">
 						<label>Arquivo com a programação do evento</label>
 						<input class="form-control" type="file" id="arquivoProgramacao" accept="application/pdf">
 						<p id="arquivoProgramacaoAtual" class="help-block">
 							@if($evento->arquivo_programacao)
-								<a href="{{ asset($evento->arquivo_programacao) }}" target="_blank">Visualizar arquivo atual</a>
+								<a href="{{ url('administrador/editar/evento/'.$evento->id.'/programacao/arquivo') }}" target="_blank">Visualizar arquivo atual</a>
 							@endif
 						</p>
 					</div>
 
-					<div class="col-md-4">
+					<div class="col-md-6">
 						<label>E-mail para teste</label>
 						<input type="email" id="emailTesteProgramacao" class="form-control" placeholder="email@exemplo.com">
 						<div class="margin-top-20">
-							<button type="button" id="enviarEmailTesteProgramacao" class="btn btn-info">Enviar e-mail para teste</button>
-							<button type="button" id="enviarEmailAutoresProgramacao" class="btn btn-primary">Enviar e-mail para os autores</button>
+							<button type="button" id="enviarEmailTesteProgramacao" class="btn btn-info acaoProgramacao">Enviar e-mail com a programação para teste</button>
+							<button type="button" id="enviarEmailAutoresProgramacao" class="btn btn-primary acaoProgramacao">Enviar e-mail com a programação para os autores aprovados</button>
 						</div>
 						<p id="mensagemProgramacao" class="help-block"></p>
 					</div>
@@ -193,6 +196,7 @@
 	(function(){
 		var urlBaseProgramacao = '{{ url('administrador/editar/evento', $evento->id) }}/programacao';
 		var tokenProgramacao = $("input[name='_token']").first().val();
+		var chaveEnvioAutores = 'programacaoAutores_{{ $evento->id }}';
 
 		function mensagemProgramacao(mensagem, erro){
 			$('#mensagemProgramacao')
@@ -211,6 +215,18 @@
 				mensagem = resposta.email_teste[0];
 			}
 			mensagemProgramacao(mensagem, true);
+		}
+
+		function iniciarEnvioEmail($botao){
+			$('.acaoProgramacao').prop('disabled', true);
+			$botao.data('texto-original', $botao.html());
+			$botao.html('<span class="glyphicon glyphicon-refresh"></span> Enviando...');
+			mensagemProgramacao('Enviando e-mail, aguarde...', false);
+		}
+
+		function finalizarEnvioEmail($botao){
+			$botao.html($botao.data('texto-original'));
+			$('.acaoProgramacao').prop('disabled', false);
 		}
 
 		$('#arquivoProgramacao').on('change', function(){
@@ -237,27 +253,69 @@
 		});
 
 		$('#enviarEmailTesteProgramacao').on('click', function(){
+			var $botao = $(this);
 			$.ajax({
 				url: urlBaseProgramacao + '/email-teste',
 				type: 'POST',
 				data: {_token: tokenProgramacao, email_teste: $('#emailTesteProgramacao').val()},
+				beforeSend: function(){ iniciarEnvioEmail($botao); },
 				success: function(resposta){ mensagemProgramacao(resposta.msg, false); },
-				error: erroProgramacao
+				error: erroProgramacao,
+				complete: function(){ finalizarEnvioEmail($botao); }
 			});
 		});
 
 		$('#enviarEmailAutoresProgramacao').on('click', function(){
-			$.ajax({
-				url: urlBaseProgramacao + '/email-autores',
-				type: 'POST',
-				data: {_token: tokenProgramacao},
-				success: function(resposta){
-					var mensagem = resposta.msg;
-					if(resposta.falhas){ mensagem += ' ' + resposta.falhas + ' falha(s).'; }
-					mensagemProgramacao(mensagem, resposta.falhas > 0);
-				},
-				error: erroProgramacao
-			});
+			var $botao = $(this);
+			var estado = {offset: 0, enviados: 0, falhas: 0};
+			var tentativas = 0;
+			try{
+				var estadoSalvo = localStorage.getItem(chaveEnvioAutores);
+				if(estadoSalvo){ estado = JSON.parse(estadoSalvo); }
+			}catch(e){}
+
+			function enviarProximoAutor(offset){
+				$.ajax({
+					url: urlBaseProgramacao + '/email-autores',
+					type: 'POST',
+					data: {_token: tokenProgramacao, offset: offset},
+					success: function(resposta){
+						tentativas = 0;
+						estado.enviados += resposta.enviados;
+						estado.falhas += resposta.falhas;
+						estado.offset = resposta.proximo_offset;
+						try{ localStorage.setItem(chaveEnvioAutores, JSON.stringify(estado)); }catch(e){}
+						if(resposta.concluido){
+							var mensagem = estado.enviados + ' e-mail(s) enviado(s) com sucesso.';
+							if(estado.falhas){ mensagem += ' ' + estado.falhas + ' falha(s).'; }
+							mensagemProgramacao(mensagem, estado.falhas > 0);
+							try{ localStorage.removeItem(chaveEnvioAutores); }catch(e){}
+							finalizarEnvioEmail($botao);
+							return;
+						}
+
+						mensagemProgramacao('Enviando e-mail ' + (resposta.proximo_offset + 1) + ' de ' + resposta.total + ', aguarde...', false);
+						setTimeout(function(){ enviarProximoAutor(resposta.proximo_offset); }, 1500);
+					},
+					error: function(xhr){
+						if((xhr.status == 0 || xhr.status == 503 || xhr.status == 504) && tentativas < 5){
+							tentativas++;
+							var espera = tentativas * 5000;
+							mensagemProgramacao('Servidor indisponivel. Nova tentativa em ' + (espera / 1000) + ' segundos...', false);
+							setTimeout(function(){ enviarProximoAutor(offset); }, espera);
+							return;
+						}
+						erroProgramacao(xhr);
+						finalizarEnvioEmail($botao);
+					}
+				});
+			}
+
+			iniciarEnvioEmail($botao);
+			if(estado.offset > 0){
+				mensagemProgramacao('Retomando o envio no e-mail ' + (estado.offset + 1) + ', aguarde...', false);
+			}
+			enviarProximoAutor(estado.offset);
 		});
 	})();
 	@endif

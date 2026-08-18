@@ -164,7 +164,7 @@ class EventosController extends Controller
 		));
 
 		$arquivo = $request->file('arquivo_programacao');
-		$diretorio = public_path('files/programacoes_eventos');
+		$diretorio = $this->diretorioProgramacoes();
 		if(!File::exists($diretorio)){
 			File::makeDirectory($diretorio, 0755, true);
 		}
@@ -177,7 +177,7 @@ class EventosController extends Controller
 		$evento->save();
 
 		if($caminhoAntigo && $caminhoAntigo != $caminho){
-			$arquivoAntigo = public_path($caminhoAntigo);
+			$arquivoAntigo = $this->caminhoFisicoProgramacao($caminhoAntigo);
 			if(File::exists($arquivoAntigo)){
 				File::delete($arquivoAntigo);
 			}
@@ -185,7 +185,19 @@ class EventosController extends Controller
 
 		return response()->json(array(
 			'msg' => 'Arquivo da programacao salvo com sucesso.',
-			'url' => asset($caminho)
+			'url' => url('administrador/editar/evento/'.$evento->id.'/programacao/arquivo')
+		));
+	}
+
+	public function visualizarArquivoProgramacao($id){
+		$evento = $this->eventoDaSessao($id);
+		if(!$evento || !$this->arquivoProgramacaoExiste($evento)){
+			abort(404);
+		}
+
+		return response()->file($this->caminhoFisicoProgramacao($evento->arquivo_programacao), array(
+			'Content-Type' => 'application/pdf',
+			'Content-Disposition' => 'inline; filename="programacao-do-evento.pdf"'
 		));
 	}
 
@@ -204,7 +216,7 @@ class EventosController extends Controller
 		}
 	}
 
-	public function enviarProgramacaoEmailAutores($id){
+	public function enviarProgramacaoEmailAutores(Request $request, $id){
 		$evento = $this->eventoDaSessao($id);
 		if(!$evento){
 			return response()->json(array('erro' => 'Evento nao encontrado.'), 404);
@@ -214,15 +226,12 @@ class EventosController extends Controller
 			return response()->json(array('erro' => 'Envie o arquivo da programacao antes de disparar os e-mails.'), 422);
 		}
 
-		$autores = DB::table('autores')
-			->join('pessoas', 'pessoas.id', '=', 'autores.pessoa_id')
-			->join('trabalhos', 'trabalhos.id', '=', 'autores.trabalho_id')
-			->select(DB::raw('MIN(pessoas.nome) as nome'), 'pessoas.email')
-			->where('autores.evento_id', $evento->id)
-			->where('trabalhos.evento_id', $evento->id)
-			->where('trabalhos.status_id', 1)
-			->whereNotNull('pessoas.email')
-			->groupBy('pessoas.email')
+		$offset = max(0, (int) $request->get('offset', 0));
+		$total = $this->autoresParaProgramacao($evento->id)->get()->count();
+		$autores = $this->autoresParaProgramacao($evento->id)
+			->orderBy('pessoas.email')
+			->skip($offset)
+			->take(1)
 			->get();
 
 		$enviados = 0;
@@ -242,9 +251,24 @@ class EventosController extends Controller
 		}
 
 		return response()->json(array(
-			'msg' => $enviados.' e-mail(s) enviado(s) com sucesso.',
-			'falhas' => $falhas
+			'enviados' => $enviados,
+			'falhas' => $falhas,
+			'total' => $total,
+			'proximo_offset' => $offset + $autores->count(),
+			'concluido' => ($offset + $autores->count()) >= $total
 		));
+	}
+
+	private function autoresParaProgramacao($eventoId){
+		return DB::table('autores')
+			->join('pessoas', 'pessoas.id', '=', 'autores.pessoa_id')
+			->join('trabalhos', 'trabalhos.id', '=', 'autores.trabalho_id')
+			->select(DB::raw('MIN(pessoas.nome) as nome'), 'pessoas.email')
+			->where('autores.evento_id', $eventoId)
+			->where('trabalhos.evento_id', $eventoId)
+			->where('trabalhos.status_id', 1)
+			->whereNotNull('pessoas.email')
+			->groupBy('pessoas.email');
 	}
 
 	private function eventoDaSessao($id){
@@ -256,7 +280,29 @@ class EventosController extends Controller
 	}
 
 	private function arquivoProgramacaoExiste($evento){
-		return !empty($evento->arquivo_programacao) && File::exists(public_path($evento->arquivo_programacao));
+		return !empty($evento->arquivo_programacao) && File::exists($this->caminhoFisicoProgramacao($evento->arquivo_programacao));
+	}
+
+	private function diretorioProgramacoes(){
+		return $this->raizPublicaDoServidor().DIRECTORY_SEPARATOR.'files'.DIRECTORY_SEPARATOR.'programacoes_eventos';
+	}
+
+	private function caminhoFisicoProgramacao($caminho){
+		$caminho = ltrim($caminho, '/\\');
+		$caminhoPublico = $this->raizPublicaDoServidor().DIRECTORY_SEPARATOR.str_replace('/', DIRECTORY_SEPARATOR, $caminho);
+		if(File::exists($caminhoPublico)){
+			return $caminhoPublico;
+		}
+
+		return public_path($caminho);
+	}
+
+	private function raizPublicaDoServidor(){
+		if(!empty($_SERVER['DOCUMENT_ROOT'])){
+			return rtrim($_SERVER['DOCUMENT_ROOT'], '/\\');
+		}
+
+		return public_path();
 	}
 
 	private function enviarProgramacao($email, $autor, $evento){
@@ -267,7 +313,7 @@ class EventosController extends Controller
 		Mail::to($email)->send(new ProgramacaoEventoMail(
 			$autor,
 			$evento,
-			public_path($evento->arquivo_programacao)
+			$this->caminhoFisicoProgramacao($evento->arquivo_programacao)
 		));
 	}
 
